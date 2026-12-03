@@ -1,36 +1,80 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# מעקב התקדמות כיתתי — שלב א׳
 
-## Getting Started
+אפליקציית ווב בעברית (RTL) למרצים: ניהול כיתות, סטודנטים, שיעורים ומשימות, ודשבורד כיתתי שמשווה **אחוז צפוי** מול **אחוז בפועל**.
 
-First, run the development server:
+טכנולוגיות: Next.js 16 (App Router) · Tailwind CSS 4 · Supabase (Postgres + Auth + Row Level Security)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+---
+
+## הפעלה בפעם הראשונה
+
+### 1. יצירת פרויקט ב-Supabase
+1. נכנסים ל-https://supabase.com ויוצרים פרויקט חדש (התוכנית החינמית מספיקה).
+2. בוחרים סיסמה למסד הנתונים ושומרים אותה בצד. אזור: Frankfurt (eu-central), הכי קרוב לישראל.
+
+### 2. הרצת סכמת מסד הנתונים
+1. ב-Supabase: **SQL Editor** ← **New query**.
+2. מדביקים את כל התוכן של `supabase/migrations/0001_init.sql` ולוחצים **Run**.
+3. אמורה להופיע ההודעה `Success. No rows returned`.
+
+### 3. הגדרות התחברות (Authentication)
+ב-Supabase: **Authentication** ← **Sign In / Providers** ← **Email**:
+- **לפיתוח ובדיקות:** אפשר לכבות את **Confirm email**. כך ההרשמה מחברת מיד, בלי מייל אימות.
+- **לשימוש אמיתי:** משאירים את האימות פעיל, ובמסך **URL Configuration** מגדירים:
+  - Site URL: כתובת האתר (בפיתוח: `http://localhost:3000`)
+  - Redirect URLs: מוסיפים `http://localhost:3000/auth/confirm` (ובהמשך גם את כתובת האתר בפרודקשן)
+
+### 4. משתני סביבה
+מעתיקים את `.env.example` לקובץ חדש בשם `.env.local`, וממלאים את הערכים מ-Supabase (**Project Settings** ← **API Keys**, ואת ה-URL מ-**Data API**):
+
+```
+NEXT_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+המפתח הזה ציבורי, ומותר שיגיע לדפדפן: האבטחה מגיעה מ-RLS. **אסור** לשים כאן את ה-`secret` / `service_role` key.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### 5. הרצה מקומית
+צריך Node.js 20 ומעלה.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm install
+npm run dev
+```
 
-## Learn More
+פותחים את http://localhost:3000, נרשמים כמרצה ולוחצים על **"יצירת כיתת דמו (20 סטודנטים)"**.
 
-To learn more about Next.js, take a look at the following resources:
+---
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## מבנה מסד הנתונים
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| טבלה | תוכן |
+|---|---|
+| `classes` | כיתה או קורס: שם, תיאור, תאריכי התחלה וסיום |
+| `students` | סטודנט: שם, אימייל, טלפון, הערות. משויך לכיתה |
+| `lessons` | שיעור: כותרת, תאריך, תיאור |
+| `tasks` | משימה: כותרת, מועד הגשה, **משקל**, שיוך אופציונלי לשיעור |
+| `task_progress` | מצב משימה לכל סטודנט: `not_started` / `in_progress` / `done` |
+| `student_progress` (view) | חישוב מרוכז של אחוז צפוי ובפועל לכל סטודנט |
 
-## Deploy on Vercel
+**אבטחה (RLS):** לכל שורה יש `owner_id` שמתמלא אוטומטית במזהה המרצה המחובר. המדיניות מאפשרת למרצה לקרוא ולשנות רק שורות שלו, ולהוסיף נתונים רק לכיתות שלו. טריגרים מונעים שיוך של משימה לשיעור מכיתה אחרת, או סימון משימה לסטודנט מכיתה אחרת.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## איך מחושבים האחוזים
+- **צפוי** = משקל המשימות שמועד ההגשה שלהן כבר עבר (לפי שעון ישראל) ÷ משקל כל המשימות בכיתה
+- **בפועל** = משקל המשימות שהסטודנט סיים ÷ משקל כל המשימות בכיתה
+- **בפיגור / מקדים:** פער של יותר מ-10 נקודות אחוז מתחת או מעל לצפוי (`PACE_THRESHOLD` ב-`src/lib/progress.ts`)
+- משימה בלי מועד הגשה נכנסת לחישוב ה"בפועל", אבל לא ל"צפוי"
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## מבנה הקוד
+```
+supabase/migrations/0001_init.sql   סכמה, RLS, view ופונקציית נתוני הדמו
+src/proxy.ts                        מרענן את הסשן ומפנה משתמשים לא מחוברים ל-/login
+src/lib/supabase/                   לקוחות Supabase (שרת + proxy)
+src/lib/data.ts                     שאילתות קריאה
+src/lib/progress.ts                 חישובי צפוי/בפועל
+src/app/actions/data.ts             כל פעולות השמירה והמחיקה (Server Actions)
+src/app/login/                      התחברות והרשמה
+src/app/(app)/                      האזור המחובר
+  page.tsx                          רשימת כיתות + יצירת כיתה / כיתת דמו
+  classes/[classId]/                דשבורד, סטודנטים, שיעורים, משימות, הגדרות
+```
