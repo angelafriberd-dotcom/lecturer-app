@@ -61,6 +61,30 @@ async function runChecks(): Promise<Check[]> {
       ok: !!data.user,
       detail: data.user ? `${data.user.email}` : "לא מחוברת",
     });
+
+    // אותן שאילתות שהדפים באפליקציה מריצים
+    const queries: [string, PromiseLike<{ error: { code?: string; message: string } | null }>][] = [
+      ["טבלת כיתות + ספירת סטודנטים", supabase.from("classes").select("id, name, students(count)").limit(1)],
+      ["טבלת סטודנטים", supabase.from("students").select("id, full_name, email, phone, notes").limit(1)],
+      ["טבלת שיעורים", supabase.from("lessons").select("id, title, description, lesson_date").limit(1)],
+      [
+        "טבלת משימות + שיעור + מצבים",
+        supabase
+          .from("tasks")
+          .select("id, title, description, due_date, weight, lesson_id, lessons(title), task_progress(status)")
+          .limit(1),
+      ],
+      ["טבלת מצב משימות", supabase.from("task_progress").select("task_id, status").limit(1)],
+      ["תצוגת התקדמות (student_progress)", supabase.from("student_progress").select("*").limit(1)],
+    ];
+    for (const [label, q] of queries) {
+      const { error } = await q;
+      checks.push({
+        label,
+        ok: !error,
+        detail: error ? `${error.code ?? ""} ${error.message}` : "תקין",
+      });
+    }
   } catch (e) {
     checks.push({ label: "חיבור ל-Supabase", ok: false, detail: String(e) });
   }
