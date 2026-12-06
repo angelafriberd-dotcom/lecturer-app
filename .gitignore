@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# ייבוא נתוני סטודנטים — לא לשמור בגיט
+supabase/imports/
