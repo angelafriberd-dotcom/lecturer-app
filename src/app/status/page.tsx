@@ -23,12 +23,23 @@ async function runChecks(): Promise<Check[]> {
       ? `מתחיל ב-${SUPABASE_KEY.slice(0, 15)}…`
       : "חסר NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (או ANON_KEY) ב-Vercel",
   });
+  // רק שמות של משתנים — לא ערכים — כדי לזהות טעויות כתיב (רווח, אותיות קטנות וכו')
+  const smtpLike = Object.keys(process.env).filter((k) => /smtp|mail/i.test(k));
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
   checks.push({
     label: "שליחת מיילים מוגדרת",
     ok: isMailConfigured(),
     detail: isMailConfigured()
-      ? `נשלח מ-${process.env.SMTP_USER}`
-      : "חסרים SMTP_USER ו-SMTP_PASS ב-Vercel (בלי זה הנוכחות נשמרת, אבל מיילים לא נשלחים)",
+      ? `נשלח מ-${user} · סיסמה באורך ${pass!.length} תווים${pass!.length !== 16 ? " (סיסמת אפליקציה של Gmail היא 16 תווים, בלי רווחים)" : ""}`
+      : `SMTP_USER: ${user ? "קיים" : "חסר"} · SMTP_PASS: ${pass ? "קיים" : "חסר"} · משתנים דומים שנמצאו: ${
+          smtpLike.length ? smtpLike.map((k) => `"${k}"`).join(", ") : "אין"
+        }`,
+  });
+  checks.push({
+    label: "גרסת האתר",
+    ok: true,
+    detail: `${process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "מקומי"} · ${process.env.VERCEL_ENV ?? ""}`,
   });
   if (!SUPABASE_URL || !SUPABASE_KEY) return checks;
 
