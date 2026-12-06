@@ -26,7 +26,7 @@ async function runChecks(): Promise<Check[]> {
 
   try {
     const supabase = await createClient();
-    const { error } = await supabase.from("classes").select("id", { head: true, count: "exact" });
+    const { error } = await supabase.from("classes").select("id").limit(1);
     checks.push({
       label: "טבלאות מסד הנתונים קיימות (קוד ה-SQL הורץ)",
       ok: !error,
