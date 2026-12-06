@@ -85,16 +85,18 @@ async function runChecks(): Promise<Check[]> {
       ["טבלת סטודנטים", supabase.from("students").select("id, full_name, email, phone, notes").limit(1)],
       ["טבלת שיעורים", supabase.from("lessons").select("id, title, description, lesson_date").limit(1)],
       [
-        "טבלת משימות + שיעור + מצבים",
+        "טבלת קריטריונים",
         supabase
           .from("tasks")
           .select("id, title, description, due_date, weight, lesson_id, lessons(title), task_progress(status)")
           .limit(1),
       ],
-      ["טבלת מצב משימות", supabase.from("task_progress").select("task_id, status").limit(1)],
+      ["טבלת סימוני קריטריונים", supabase.from("task_progress").select("task_id, status").limit(1)],
       ["תצוגת התקדמות (student_progress)", supabase.from("student_progress").select("*").limit(1)],
       ["טבלת נוכחות (0002_attendance.sql)", supabase.from("attendance").select("status, notified_at").limit(1)],
       ["נוסח מייל חיסור (0003_absence_message.sql)", supabase.from("classes").select("absence_message").limit(1)],
+      ["סדר קריטריונים וחלקי (0004_criteria.sql)", supabase.from("tasks").select("position").limit(1)],
+      ["חישוב חלקי (0004_criteria.sql)", supabase.from("student_progress").select("partial_tasks").limit(1)],
     ];
     for (const [label, q] of queries) {
       const { error } = await q;

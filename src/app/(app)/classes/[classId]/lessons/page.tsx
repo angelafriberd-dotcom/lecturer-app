@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getAttendance, getLessons, getTasks } from "@/lib/data";
+import { getAttendance, getLessons } from "@/lib/data";
 import { summarize } from "@/lib/attendance";
 import { createLesson, deleteLesson, updateLesson } from "@/app/actions/data";
 import { ActionForm, SubmitButton } from "@/components/forms";
@@ -26,11 +26,7 @@ function LessonFields({ l }: { l?: { title: string; lesson_date: string | null; 
 
 export default async function LessonsPage({ params }: PageProps<"/classes/[classId]/lessons">) {
   const { classId } = await params;
-  const [lessons, tasks, attendance] = await Promise.all([
-    getLessons(classId),
-    getTasks(classId),
-    getAttendance(classId),
-  ]);
+  const [lessons, attendance] = await Promise.all([getLessons(classId), getAttendance(classId)]);
   const today = todayIL();
 
   return (
@@ -41,7 +37,6 @@ export default async function LessonsPage({ params }: PageProps<"/classes/[class
         ) : (
           <ol className="divide-y divide-slate-100">
             {lessons.map((l, i) => {
-              const lessonTasks = tasks.filter((t) => t.lesson_id === l.id);
               const held = l.lesson_date && l.lesson_date <= today;
               return (
                 <li key={l.id} className="py-3">
@@ -60,7 +55,7 @@ export default async function LessonsPage({ params }: PageProps<"/classes/[class
                           <div className="text-sm font-medium">{l.title}</div>
                           <div className="text-xs text-slate-500 tabular-nums">
                             {formatDate(l.lesson_date)}
-                            {lessonTasks.length > 0 && ` · ${lessonTasks.length} משימות`}
+
                             {l.description && ` · ${l.description}`}
                           </div>
                         </div>
@@ -88,7 +83,7 @@ export default async function LessonsPage({ params }: PageProps<"/classes/[class
                       </ActionForm>
                       <ActionForm
                         action={deleteLesson}
-                        confirmMessage={`למחוק את "${l.title}"? המשימות של השיעור יישארו, בלי שיוך לשיעור.`}
+                        confirmMessage={`למחוק את "${l.title}"? סימוני הנוכחות של השיעור יימחקו.`}
                         className="mt-3"
                       >
                         <input type="hidden" name="class_id" value={classId} />

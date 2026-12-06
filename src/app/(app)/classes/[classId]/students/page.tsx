@@ -5,7 +5,7 @@ import { summarize } from "@/lib/attendance";
 import { createStudent, deleteStudent } from "@/app/actions/data";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Card, EmptyState } from "@/components/ui";
-import { PaceBadge, ProgressBar } from "@/components/progress";
+import { ApprovalBadge, ProgressBar } from "@/components/progress";
 import { StudentFields } from "./student-fields";
 
 export const metadata = { title: "סטודנטים" };
@@ -56,10 +56,10 @@ export default async function StudentsPage({ params }: PageProps<"/classes/[clas
                       <td className="py-2.5 text-slate-600" dir="ltr" style={{ textAlign: "right" }}>
                         {s.phone ?? "—"}
                       </td>
-                      <td className="py-2.5 pe-4">
-                        {p && <ProgressBar actual={p.actual} expected={p.expected} label={s.full_name} />}
+                      <td className="py-2.5 pe-4">{p && <ProgressBar actual={p.actual} label={s.full_name} />}</td>
+                      <td className="py-2.5">
+                        {p && <ApprovalBadge approved={p.approved} done={p.done_tasks} total={p.total_tasks} />}
                       </td>
-                      <td className="py-2.5">{p && <PaceBadge pace={p.pace} />}</td>
                       {attendance && (
                         <td className="py-2.5 tabular-nums">
                           {(() => {
@@ -74,7 +74,7 @@ export default async function StudentsPage({ params }: PageProps<"/classes/[clas
                             href={`/classes/${classId}/students/${s.id}`}
                             className="rounded-lg border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50"
                           >
-                            פרטים ומשימות
+                            פרטים והתקדמות
                           </Link>
                           <ActionForm action={deleteStudent} confirmMessage={`למחוק את ${s.full_name}?`}>
                             <input type="hidden" name="class_id" value={classId} />

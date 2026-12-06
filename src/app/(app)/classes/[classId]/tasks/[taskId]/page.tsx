@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/supabase/server";
-import { getLessons, getStudentProgress, getTasks } from "@/lib/data";
+import { getStudentProgress, getTasks } from "@/lib/data";
 import { deleteTask, markTaskDoneForAll, updateTask } from "@/app/actions/data";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Card, EmptyState } from "@/components/ui";
@@ -13,9 +13,8 @@ import { TaskFields } from "../task-fields";
 export default async function TaskPage({ params }: PageProps<"/classes/[classId]/tasks/[taskId]">) {
   const { classId, taskId } = await params;
   const { supabase } = await requireUser();
-  const [tasks, lessons, students, { data: statuses }] = await Promise.all([
+  const [tasks, students, { data: statuses }] = await Promise.all([
     getTasks(classId),
-    getLessons(classId),
     getStudentProgress(classId),
     supabase.from("task_progress").select("student_id, status").eq("task_id", taskId),
   ]);
@@ -26,23 +25,24 @@ export default async function TaskPage({ params }: PageProps<"/classes/[classId]
   return (
     <div className="space-y-6">
       <Link href={`/classes/${classId}/tasks`} className="text-sm text-slate-600 hover:text-slate-900">
-        → לרשימת המשימות
+        → לרשימת הקריטריונים
       </Link>
 
       <Card
-        title={`${task.title} — סימון לפי סטודנט`}
+        title={`${task.title} — סימון לכל הכיתה`}
         actions={
-          <ActionForm action={markTaskDoneForAll} confirmMessage="לסמן את המשימה כ'הושלם' לכל הסטודנטים?">
+          <ActionForm action={markTaskDoneForAll} confirmMessage="לסמן את הקריטריון כ'מלא' לכל הסטודנטים?">
             <input type="hidden" name="class_id" value={classId} />
             <input type="hidden" name="task_id" value={taskId} />
             <SubmitButton variant="secondary" className="text-xs">
-              סימון &quot;הושלם&quot; לכולם
+              סימון &quot;מלא&quot; לכולם
             </SubmitButton>
           </ActionForm>
         }
       >
         <p className="mb-3 text-sm text-slate-600 tabular-nums">
-          הגשה: {formatDate(task.due_date)} · השלימו {task.done_count} מתוך {students.length}
+          {task.due_date && <>יעד: {formatDate(task.due_date)} · </>}
+          מלא: {task.done_count} מתוך {students.length} · חלקי: {task.partial_count}
         </p>
         {students.length === 0 ? (
           <EmptyState>אין סטודנטים בכיתה.</EmptyState>
@@ -68,11 +68,11 @@ export default async function TaskPage({ params }: PageProps<"/classes/[classId]
         )}
       </Card>
 
-      <Card title="עריכת משימה">
-        <ActionForm action={updateTask} className="grid items-end gap-3 sm:grid-cols-6">
+      <Card title="עריכת קריטריון">
+        <ActionForm action={updateTask} className="grid items-end gap-3 sm:grid-cols-5">
           <input type="hidden" name="class_id" value={classId} />
           <input type="hidden" name="id" value={taskId} />
-          <TaskFields t={task} lessons={lessons} />
+          <TaskFields t={task} />
           <SubmitButton>שמירה</SubmitButton>
         </ActionForm>
         <ActionForm
@@ -83,7 +83,7 @@ export default async function TaskPage({ params }: PageProps<"/classes/[classId]
           <input type="hidden" name="class_id" value={classId} />
           <input type="hidden" name="id" value={taskId} />
           <input type="hidden" name="redirect" value="1" />
-          <SubmitButton variant="danger">מחיקת המשימה</SubmitButton>
+          <SubmitButton variant="danger">מחיקת הקריטריון</SubmitButton>
         </ActionForm>
       </Card>
     </div>

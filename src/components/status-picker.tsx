@@ -33,7 +33,7 @@ export function StatusPicker({
           variant="secondary"
           className={`!px-2 !py-1 text-xs ${current === s ? ACTIVE[s] : ""}`}
         >
-          {current === s && s === "done" ? "✓ " : ""}
+          {s === "done" ? "✓ " : s === "in_progress" ? "½ " : ""}
           {TASK_STATUS_LABELS[s]}
         </SubmitButton>
       ))}

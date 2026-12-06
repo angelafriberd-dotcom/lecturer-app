@@ -1,7 +1,8 @@
-// חישובי התקדמות — "צפוי" מול "בפועל"
+// חישובי התקדמות לפי קריטריונים
 //
-// צפוי  = משקל המשימות שמועד ההגשה שלהן כבר עבר ÷ משקל כל המשימות בכיתה
-// בפועל = משקל המשימות שהסטודנט סיים ÷ משקל כל המשימות בכיתה
+// בפועל = (קריטריונים במצב "מלא" + חצי מהקריטריונים במצב "חלקי") ÷ כל הקריטריונים (משוקלל)
+// צפוי  = קריטריונים שתאריך היעד שלהם עבר ÷ כל הקריטריונים — רק אם הוגדרו תאריכי יעד
+// מאושר להגשה = כל הקריטריונים במצב "מלא"
 // (המספרים עצמם מחושבים ב-SQL, בתצוגה student_progress)
 
 export type ProgressRow = {
@@ -13,6 +14,7 @@ export type ProgressRow = {
   total_weight: number | string;
   expected_weight: number | string;
   done_weight: number | string;
+  partial_tasks?: number;
 };
 
 export type Pace = "ahead" | "on_track" | "behind";
@@ -34,15 +36,16 @@ export function paceOf(actual: number, expected: number): Pace {
 export function withPercents(row: ProgressRow) {
   const actual = pct(row.done_weight, row.total_weight);
   const expected = pct(row.expected_weight, row.total_weight);
-  return { ...row, actual, expected, gap: actual - expected, pace: paceOf(actual, expected) };
+  const approved = row.total_tasks > 0 && row.done_tasks === row.total_tasks;
+  return { ...row, actual, expected, gap: actual - expected, pace: paceOf(actual, expected), approved };
 }
 
 export type StudentWithPercents = ReturnType<typeof withPercents>;
 
 export const TASK_STATUS_LABELS = {
-  not_started: "לא התחיל",
-  in_progress: "בתהליך",
-  done: "הושלם",
+  not_started: "לא הושלם",
+  in_progress: "חלקי",
+  done: "מלא",
 } as const;
 
 export type TaskStatus = keyof typeof TASK_STATUS_LABELS;

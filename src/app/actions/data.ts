@@ -215,17 +215,13 @@ export async function deleteLesson(_: ActionState, fd: FormData): Promise<Action
   });
 }
 
-// ---------- משימות ----------
+// ---------- קריטריונים (טבלת tasks) ----------
 
 function taskFields(fd: FormData) {
-  const weight = Number(text(fd, "weight") ?? "1");
-  if (!Number.isFinite(weight) || weight <= 0) throw new UserError("המשקל חייב להיות מספר גדול מ-0");
   return {
-    title: required(fd, "title", "כותרת"),
+    title: required(fd, "title", "שם הקריטריון"),
     description: text(fd, "description"),
     due_date: text(fd, "due_date"),
-    lesson_id: text(fd, "lesson_id"),
-    weight,
   };
 }
 
@@ -233,8 +229,23 @@ export async function createTask(_: ActionState, fd: FormData): Promise<ActionSt
   return run(async () => {
     const classId = required(fd, "class_id", "כיתה");
     const { supabase } = await requireUser();
-    const { error } = await supabase.from("tasks").insert({ class_id: classId, ...taskFields(fd) });
-    check(error);
+    const fields = { class_id: classId, ...taskFields(fd) };
+    // מיקום: בסוף הרשימה
+    const { data: last } = await supabase
+      .from("tasks")
+      .select("position")
+      .eq("class_id", classId)
+      .order("position", { ascending: false, nullsFirst: false })
+      .limit(1);
+    if (last) {
+      const max = Math.max(0, ...last.map((r) => (r as { position: number | null }).position ?? 0));
+      const { error } = await supabase.from("tasks").insert({ ...fields, position: max + 1 });
+      check(error);
+    } else {
+      // עמודת position עוד לא קיימת (0004 לא הורץ)
+      const { error } = await supabase.from("tasks").insert(fields);
+      check(error);
+    }
     refresh(classId);
   });
 }
@@ -246,8 +257,41 @@ export async function updateTask(_: ActionState, fd: FormData): Promise<ActionSt
     const { error } = await supabase
       .from("tasks")
       .update(taskFields(fd))
-      .eq("id", required(fd, "id", "משימה"));
+      .eq("id", required(fd, "id", "קריטריון"));
     check(error);
+    refresh(classId);
+  });
+}
+
+/** הזזת קריטריון למעלה/למטה ברשימה (החלפת מקום עם השכן) */
+export async function moveTask(_: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const classId = required(fd, "class_id", "כיתה");
+    const id = required(fd, "id", "קריטריון");
+    const dir = text(fd, "dir") === "up" ? -1 : 1;
+    const { supabase } = await requireUser();
+    const { data, error } = await supabase
+      .from("tasks")
+      .select("id, position")
+      .eq("class_id", classId)
+      .order("position", { ascending: true, nullsFirst: false })
+      .order("created_at");
+    check(error);
+    const list = (data ?? []) as { id: string; position: number | null }[];
+    const i = list.findIndex((t) => t.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    // מספור מחדש 1..n כדי שהסדר יהיה תמיד רציף
+    for (let k = 0; k < list.length; k++) {
+      if (list[k].position !== k + 1) {
+        const { error: e } = await supabase
+          .from("tasks")
+          .update({ position: k + 1 })
+          .eq("id", list[k].id);
+        check(e);
+      }
+    }
     refresh(classId);
   });
 }
@@ -259,7 +303,7 @@ export async function deleteTask(_: ActionState, fd: FormData): Promise<ActionSt
     const { error } = await supabase
       .from("tasks")
       .delete()
-      .eq("id", required(fd, "id", "משימה"));
+      .eq("id", required(fd, "id", "קריטריון"));
     check(error);
     refresh(classId);
   });
@@ -268,7 +312,7 @@ export async function deleteTask(_: ActionState, fd: FormData): Promise<ActionSt
   return null;
 }
 
-// ---------- סימון מצב משימה לסטודנט ----------
+// ---------- סימון קריטריון לסטודנט ----------
 
 const STATUSES: TaskStatus[] = ["not_started", "in_progress", "done"];
 
@@ -280,7 +324,7 @@ export async function setTaskStatus(_: ActionState, fd: FormData): Promise<Actio
     const { supabase } = await requireUser();
     const { error } = await supabase.from("task_progress").upsert({
       student_id: required(fd, "student_id", "סטודנט"),
-      task_id: required(fd, "task_id", "משימה"),
+      task_id: required(fd, "task_id", "קריטריון"),
       status,
     });
     check(error);
@@ -288,11 +332,11 @@ export async function setTaskStatus(_: ActionState, fd: FormData): Promise<Actio
   });
 }
 
-/** מסמן משימה כ"הושלם" לכל הסטודנטים בכיתה */
+/** מסמן קריטריון כ"מלא" לכל הסטודנטים בכיתה */
 export async function markTaskDoneForAll(_: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
     const classId = required(fd, "class_id", "כיתה");
-    const taskId = required(fd, "task_id", "משימה");
+    const taskId = required(fd, "task_id", "קריטריון");
     const { supabase } = await requireUser();
     const { data: students, error: e1 } = await supabase.from("students").select("id").eq("class_id", classId);
     check(e1);

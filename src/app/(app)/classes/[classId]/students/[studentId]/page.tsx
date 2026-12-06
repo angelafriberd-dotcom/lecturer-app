@@ -6,7 +6,7 @@ import { AttendanceChart } from "@/components/attendance";
 import { deleteStudent, updateStudent } from "@/app/actions/data";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Card, EmptyState } from "@/components/ui";
-import { PaceBadge, ProgressBar, ProgressLegend } from "@/components/progress";
+import { ApprovalBadge, PaceBadge, ProgressBar, ProgressLegend } from "@/components/progress";
 import { StatusPicker } from "@/components/status-picker";
 import { formatDate, todayIL } from "@/lib/format";
 import type { TaskStatus } from "@/lib/progress";
@@ -32,6 +32,7 @@ export default async function StudentPage({ params }: PageProps<"/classes/[class
   const p = progress.find((x) => x.student_id === studentId)!;
   const statusOf = new Map((statuses ?? []).map((s) => [s.task_id, s.status as TaskStatus]));
   const today = todayIL();
+  const hasTargets = tasks.some((t) => t.due_date);
 
   return (
     <div className="space-y-6">
@@ -39,14 +40,33 @@ export default async function StudentPage({ params }: PageProps<"/classes/[class
         → לרשימת הסטודנטים
       </Link>
 
-      <Card title={student.full_name} actions={<PaceBadge pace={p.pace} />}>
-        <ProgressBar actual={p.actual} expected={p.expected} size="lg" label={student.full_name} />
+      <Card
+        title={student.full_name}
+        actions={
+          <div className="flex gap-1">
+            {hasTargets && !p.approved && <PaceBadge pace={p.pace} />}
+            <ApprovalBadge approved={p.approved} done={p.done_tasks} total={p.total_tasks} />
+          </div>
+        }
+      >
+        <ProgressBar
+          actual={p.actual}
+          expected={hasTargets ? p.expected : undefined}
+          size="lg"
+          label={student.full_name}
+        />
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-700">
           <span className="tabular-nums">
-            בפועל <strong>{p.actual}%</strong> · צפוי <strong>{p.expected}%</strong> · הושלמו {p.done_tasks} מתוך{" "}
-            {p.total_tasks} משימות
+            התקדמות <strong>{p.actual}%</strong>
+            {hasTargets && (
+              <>
+                {" "}
+                · צפוי <strong>{p.expected}%</strong>
+              </>
+            )}{" "}
+            · מלא {p.done_tasks} · חלקי {p.partial_tasks ?? 0} · מתוך {p.total_tasks} קריטריונים
           </span>
-          <ProgressLegend />
+          <ProgressLegend withExpected={hasTargets} />
         </div>
       </Card>
 
@@ -59,29 +79,35 @@ export default async function StudentPage({ params }: PageProps<"/classes/[class
         </Card>
       )}
 
-      <Card title="משימות">
+      <Card title="קריטריונים">
         {tasks.length === 0 ? (
-          <EmptyState>אין משימות בכיתה.</EmptyState>
+          <EmptyState>לא הוגדרו קריטריונים בכיתה.</EmptyState>
         ) : (
-          <ul className="divide-y divide-slate-100">
-            {tasks.map((t) => {
+          <ol className="divide-y divide-slate-100">
+            {tasks.map((t, i) => {
               const status = statusOf.get(t.id) ?? "not_started";
               const overdue = t.due_date && t.due_date <= today && status !== "done";
               return (
                 <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                  <div>
-                    <div className="text-sm font-medium">{t.title}</div>
-                    <div className="text-xs text-slate-500 tabular-nums">
-                      הגשה: {formatDate(t.due_date)}
-                      {t.weight !== 1 && ` · משקל ${t.weight}`}
-                      {overdue && <span className="ms-2 font-medium text-red-700">● מועד ההגשה עבר</span>}
+                  <div className="flex gap-2">
+                    <span className="w-5 shrink-0 text-end text-sm font-semibold text-blue-800 tabular-nums">
+                      {i + 1}.
+                    </span>
+                    <div>
+                      <div className="text-sm font-medium">{t.title}</div>
+                      {t.due_date && (
+                        <div className="text-xs text-slate-500 tabular-nums">
+                          יעד: {formatDate(t.due_date)}
+                          {overdue && <span className="ms-2 font-medium text-red-700">● תאריך היעד עבר</span>}
+                        </div>
+                      )}
                     </div>
                   </div>
                   <StatusPicker classId={classId} studentId={studentId} taskId={t.id} current={status} />
                 </li>
               );
             })}
-          </ul>
+          </ol>
         )}
       </Card>
 

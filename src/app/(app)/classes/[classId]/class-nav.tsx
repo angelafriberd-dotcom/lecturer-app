@@ -8,9 +8,10 @@ export function ClassNav({ classId }: { classId: string }) {
   const base = `/classes/${classId}`;
   const tabs = [
     { href: base, label: "דשבורד" },
+    { href: `${base}/progress`, label: "סימון התקדמות" },
     { href: `${base}/students`, label: "סטודנטים" },
-    { href: `${base}/lessons`, label: "שיעורים" },
-    { href: `${base}/tasks`, label: "משימות" },
+    { href: `${base}/lessons`, label: "שיעורים ונוכחות" },
+    { href: `${base}/tasks`, label: "קריטריונים" },
     { href: `${base}/settings`, label: "הגדרות" },
   ];
   return (

@@ -9,7 +9,7 @@ const heebo = Heebo({
 
 export const metadata: Metadata = {
   title: { default: "מעקב התקדמות כיתתי", template: "%s · מעקב התקדמות" },
-  description: "ניהול סטודנטים, שיעורים ומשימות ומעקב התקדמות למרצים",
+  description: "ניהול סטודנטים, נוכחות וקריטריונים ומעקב התקדמות למרצים",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

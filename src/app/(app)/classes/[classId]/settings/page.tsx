@@ -42,7 +42,7 @@ export default async function SettingsPage({ params }: PageProps<"/classes/[clas
       </Card>
       <Card title="מחיקת הכיתה">
         <p className="mb-3 text-sm text-slate-600">
-          המחיקה כוללת את כל הסטודנטים, השיעורים, המשימות ונתוני ההתקדמות של הכיתה, ולא ניתן לבטל אותה.
+          המחיקה כוללת את כל הסטודנטים, השיעורים, הקריטריונים, הנוכחות ונתוני ההתקדמות של הכיתה, ולא ניתן לבטל אותה.
         </p>
         <ActionForm action={deleteClass} confirmMessage={`למחוק לצמיתות את "${cls.name}" וכל הנתונים שלה?`}>
           <input type="hidden" name="class_id" value={classId} />

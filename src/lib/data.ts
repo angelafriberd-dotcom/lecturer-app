@@ -38,19 +38,38 @@ export const getLessons = cache(async (classId: string) => {
 
 export const getTasks = cache(async (classId: string) => {
   const { supabase } = await requireUser();
-  const { data, error } = await supabase
+  const cols = "id, title, description, due_date, weight, lesson_id, lessons(title), task_progress(status)";
+  // סדר הקריטריונים לפי position (0004_criteria.sql); אם העמודה עוד לא קיימת — לפי תאריך
+  let res: { data: unknown; error: { code?: string; message: string } | null } = await supabase
     .from("tasks")
-    .select("id, title, description, due_date, weight, lesson_id, lessons(title), task_progress(status)")
+    .select(`${cols}, position`)
     .eq("class_id", classId)
-    .order("due_date", { ascending: true, nullsFirst: false })
+    .order("position", { ascending: true, nullsFirst: false })
     .order("created_at");
-  if (error) throw error;
-  return data.map((t) => ({
-    ...t,
-    weight: Number(t.weight),
-    lesson_title: (t.lessons as unknown as { title: string } | null)?.title ?? null,
-    done_count: (t.task_progress as { status: string }[]).filter((p) => p.status === "done").length,
-  }));
+  if (res.error?.code === "42703") {
+    res = await supabase
+      .from("tasks")
+      .select(cols)
+      .eq("class_id", classId)
+      .order("due_date", { ascending: true, nullsFirst: false })
+      .order("created_at");
+  }
+  if (res.error) throw res.error;
+  return (res.data as unknown as Record<string, unknown>[]).map((t) => {
+    const progress = t.task_progress as { status: string }[];
+    return {
+      id: t.id as string,
+      title: t.title as string,
+      description: t.description as string | null,
+      due_date: t.due_date as string | null,
+      lesson_id: t.lesson_id as string | null,
+      position: (t.position as number | null | undefined) ?? null,
+      weight: Number(t.weight),
+      lesson_title: (t.lessons as { title: string } | null)?.title ?? null,
+      done_count: progress.filter((p) => p.status === "done").length,
+      partial_count: progress.filter((p) => p.status === "in_progress").length,
+    };
+  });
 });
 
 /** כל סימוני הנוכחות בכיתה. אם טבלת הנוכחות עוד לא נוצרה (0002 לא הורץ) — מחזיר null */

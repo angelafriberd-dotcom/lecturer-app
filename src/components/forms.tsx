@@ -8,6 +8,12 @@ export type FormAction = (state: ActionState, formData: FormData) => Promise<Act
 
 const PendingContext = createContext(false);
 
+/** האם הטופס שעוטף את הרכיב נמצא כרגע בשליחה */
+export function useFormPending() {
+  const { pending } = useFormStatus();
+  return useContext(PendingContext) || pending;
+}
+
 /**
  * טופס שמריץ Server Action ומציג הודעת שגיאה אם חזרה כזו.
  * בשגיאה הטופס שומר את מה שהוקלד; בהצלחה הוא מתאפס.
