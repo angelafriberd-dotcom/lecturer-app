@@ -44,20 +44,24 @@ function refresh(classId: string) {
 
 // ---------- כיתות ----------
 
+function classFields(fd: FormData) {
+  const start_date = text(fd, "start_date");
+  const end_date = text(fd, "end_date");
+  if (start_date && end_date && end_date < start_date)
+    throw new UserError("תאריך הסיום חייב להיות באותו יום או אחרי תאריך ההתחלה");
+  return {
+    name: required(fd, "name", "שם כיתה"),
+    description: text(fd, "description"),
+    start_date,
+    end_date,
+  };
+}
+
 export async function createClass(_: ActionState, fd: FormData): Promise<ActionState> {
   let id = "";
   const res = await run(async () => {
     const { supabase } = await requireUser();
-    const { data, error } = await supabase
-      .from("classes")
-      .insert({
-        name: required(fd, "name", "שם כיתה"),
-        description: text(fd, "description"),
-        start_date: text(fd, "start_date"),
-        end_date: text(fd, "end_date"),
-      })
-      .select("id")
-      .single();
+    const { data, error } = await supabase.from("classes").insert(classFields(fd)).select("id").single();
     check(error);
     id = data!.id;
   });
@@ -70,15 +74,7 @@ export async function updateClass(_: ActionState, fd: FormData): Promise<ActionS
   const classId = required(fd, "class_id", "כיתה");
   return run(async () => {
     const { supabase } = await requireUser();
-    const { error } = await supabase
-      .from("classes")
-      .update({
-        name: required(fd, "name", "שם כיתה"),
-        description: text(fd, "description"),
-        start_date: text(fd, "start_date"),
-        end_date: text(fd, "end_date"),
-      })
-      .eq("id", classId);
+    const { error } = await supabase.from("classes").update(classFields(fd)).eq("id", classId);
     check(error);
     refresh(classId);
     revalidatePath("/");

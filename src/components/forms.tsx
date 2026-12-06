@@ -1,12 +1,17 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
+import { createContext, startTransition, useActionState, useContext, useRef, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 
 export type ActionState = { error?: string } | null;
 export type FormAction = (state: ActionState, formData: FormData) => Promise<ActionState>;
 
-/** טופס שמריץ Server Action ומציג הודעת שגיאה אם חזרה כזו. */
+const PendingContext = createContext(false);
+
+/**
+ * טופס שמריץ Server Action ומציג הודעת שגיאה אם חזרה כזו.
+ * בשגיאה הטופס שומר את מה שהוקלד; בהצלחה הוא מתאפס.
+ */
 export function ActionForm({
   action,
   children,
@@ -18,16 +23,26 @@ export function ActionForm({
   className?: string;
   confirmMessage?: string;
 }) {
-  const [state, formAction] = useActionState(action, null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [state, dispatch, pending] = useActionState<ActionState, FormData>(async (prev, fd) => {
+    const result = await action(prev, fd);
+    if (!result?.error) formRef.current?.reset();
+    return result;
+  }, null);
+
   return (
     <form
-      action={formAction}
+      ref={formRef}
       className={className}
       onSubmit={(e) => {
-        if (confirmMessage && !window.confirm(confirmMessage)) e.preventDefault();
+        e.preventDefault();
+        if (confirmMessage && !window.confirm(confirmMessage)) return;
+        const submitter = (e.nativeEvent as SubmitEvent).submitter;
+        const fd = new FormData(e.currentTarget, submitter);
+        startTransition(() => dispatch(fd));
       }}
     >
-      {children}
+      <PendingContext value={pending}>{children}</PendingContext>
       {state?.error && (
         <p role="alert" className="basis-full text-sm text-red-700">
           {state.error}
@@ -56,7 +71,8 @@ export function SubmitButton({
   name?: string;
   value?: string;
 }) {
-  const { pending } = useFormStatus();
+  const { pending: nativePending } = useFormStatus();
+  const pending = useContext(PendingContext) || nativePending;
   return (
     <button
       type="submit"
