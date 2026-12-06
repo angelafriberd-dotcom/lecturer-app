@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { SUPABASE_KEY, SUPABASE_URL } from "./env";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/auth"];
+const PUBLIC_PATHS = ["/login", "/auth", "/status"];
 
 /** מרענן את סשן ההתחברות בכל בקשה ומפנה משתמשים לא מחוברים לדף ההתחברות. */
 export async function updateSession(request: NextRequest) {

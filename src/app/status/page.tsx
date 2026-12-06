@@ -1,0 +1,92 @@
+import { createClient } from "@/lib/supabase/server";
+import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/supabase/env";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "בדיקת מערכת" };
+
+type Check = { label: string; ok: boolean; detail: string };
+
+// דף אבחון: מראה לאיזה פרויקט Supabase האפליקציה מחוברת ומה עובד.
+// לא מציג סודות — רק את הכתובת הציבורית ותחילת המפתח הציבורי.
+async function runChecks(): Promise<Check[]> {
+  const checks: Check[] = [];
+  checks.push({
+    label: "כתובת Supabase מוגדרת",
+    ok: !!SUPABASE_URL,
+    detail: SUPABASE_URL || "חסר המשתנה NEXT_PUBLIC_SUPABASE_URL ב-Vercel",
+  });
+  checks.push({
+    label: "מפתח ציבורי מוגדר",
+    ok: !!SUPABASE_KEY,
+    detail: SUPABASE_KEY
+      ? `מתחיל ב-${SUPABASE_KEY.slice(0, 15)}…`
+      : "חסר NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (או ANON_KEY) ב-Vercel",
+  });
+  if (!SUPABASE_URL || !SUPABASE_KEY) return checks;
+
+  try {
+    const supabase = await createClient();
+    const { error } = await supabase.from("classes").select("id", { head: true, count: "exact" });
+    checks.push({
+      label: "טבלאות מסד הנתונים קיימות (קוד ה-SQL הורץ)",
+      ok: !error,
+      detail: error ? `${error.code ?? ""} ${error.message}` : "תקין",
+    });
+
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_KEY } });
+    const settings = res.ok ? await res.json() : null;
+    checks.push({
+      label: "שירות ההתחברות זמין",
+      ok: res.ok,
+      detail: res.ok ? "תקין" : `HTTP ${res.status}`,
+    });
+    if (settings) {
+      checks.push({
+        label: "אימות מייל כבוי (Confirm email)",
+        ok: settings.mailer_autoconfirm === true,
+        detail: settings.mailer_autoconfirm
+          ? "כבוי — הרשמה מחברת מיד"
+          : "פעיל — ההרשמה דורשת לחיצה על קישור במייל",
+      });
+      checks.push({
+        label: "הרשמה עם מייל מאופשרת",
+        ok: settings.external?.email === true && settings.disable_signup !== true,
+        detail: settings.disable_signup ? "ההרשמה חסומה בהגדרות" : "תקין",
+      });
+    }
+
+    const { data } = await supabase.auth.getUser();
+    checks.push({
+      label: "מחוברת כרגע",
+      ok: !!data.user,
+      detail: data.user ? `${data.user.email}` : "לא מחוברת",
+    });
+  } catch (e) {
+    checks.push({ label: "חיבור ל-Supabase", ok: false, detail: String(e) });
+  }
+  return checks;
+}
+
+export default async function StatusPage() {
+  const checks = await runChecks();
+  return (
+    <main className="mx-auto w-full max-w-2xl flex-1 p-4">
+      <h1 className="mb-4 text-xl font-semibold">בדיקת מערכת</h1>
+      <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+        {checks.map((c) => (
+          <li key={c.label} className="flex items-start gap-3 p-3">
+            <span aria-hidden className={c.ok ? "text-green-700" : "text-red-700"}>
+              {c.ok ? "✓" : "✗"}
+            </span>
+            <div>
+              <div className="text-sm font-medium">{c.label}</div>
+              <div className="text-xs break-all text-slate-600" dir="auto">
+                {c.detail}
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </main>
+  );
+}
