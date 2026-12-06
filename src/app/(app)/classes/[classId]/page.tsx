@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { getLessons, getStudentProgress, getTasks } from "@/lib/data";
+import { getAttendance, getLessons, getStudentProgress, getTasks } from "@/lib/data";
+import { summarize } from "@/lib/attendance";
 import { todayIL, formatDate } from "@/lib/format";
 import { PACE_THRESHOLD, pct } from "@/lib/progress";
 import { Card, EmptyState, StatTile } from "@/components/ui";
@@ -10,11 +11,13 @@ export const metadata = { title: "דשבורד" };
 export default async function DashboardPage({ params, searchParams }: PageProps<"/classes/[classId]">) {
   const { classId } = await params;
   const { sort } = await searchParams;
-  const [students, lessons, tasks] = await Promise.all([
+  const [students, lessons, tasks, attendance] = await Promise.all([
     getStudentProgress(classId),
     getLessons(classId),
     getTasks(classId),
+    getAttendance(classId),
   ]);
+  const attRate = attendance ? summarize(attendance).rate : null;
   const today = todayIL();
   const base = `/classes/${classId}`;
 
@@ -51,7 +54,11 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label="סטודנטים" value={students.length} hint={`${behind} בפיגור · ${ahead} מקדימים`} />
-        <StatTile label="שיעורים שהתקיימו" value={`${lessonsHeld}/${lessons.length}`} />
+        <StatTile
+          label="שיעורים שהתקיימו"
+          value={`${lessonsHeld}/${lessons.length}`}
+          hint={attRate !== null ? `נוכחות ממוצעת: ${attRate}%` : undefined}
+        />
         <StatTile label="משימות שמועדן עבר" value={`${tasksDue}/${tasks.length}`} />
         <StatTile label="ממוצע כיתתי בפועל" value={`${avgActual}%`} hint={`צפוי להיום: ${expected}%`} />
       </div>

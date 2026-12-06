@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/supabase/server";
 import type { ActionState } from "@/components/forms";
 import type { TaskStatus } from "@/lib/progress";
+import type { AttendanceStatus } from "@/lib/attendance";
+import { isDemoAddress, isMailConfigured, sendAbsenceEmail } from "@/lib/mailer";
 
 // ---------- עזרים ----------
 
@@ -54,6 +56,8 @@ function classFields(fd: FormData) {
     description: text(fd, "description"),
     start_date,
     end_date,
+    // תיבת הסימון קיימת רק בטופס ההגדרות; בטופס יצירה נשארת ברירת המחדל (פעיל)
+    ...(fd.has("notify_absence_field") ? { notify_absence: fd.get("notify_absence") === "on" } : {}),
   };
 }
 
@@ -102,6 +106,9 @@ export async function seedDemoClass(): Promise<ActionState> {
     const { data, error } = await supabase.rpc("seed_demo_class");
     check(error);
     id = data as string;
+    // נוכחות לדמו (אם הורץ 0002_attendance.sql). לא שולח מיילים.
+    const { error: attErr } = await supabase.rpc("seed_demo_attendance", { p_class: id });
+    if (attErr && attErr.code !== "PGRST202") check(attErr);
   });
   if (res) return res;
   revalidatePath("/");
@@ -289,6 +296,86 @@ export async function markTaskDoneForAll(_: ActionState, fd: FormData): Promise<
     const { error } = await supabase
       .from("task_progress")
       .upsert(students.map((s) => ({ student_id: s.id, task_id: taskId, status: "done" })));
+    check(error);
+    refresh(classId);
+  });
+}
+
+// ---------- נוכחות ----------
+
+const ATTENDANCE: AttendanceStatus[] = ["present", "late", "absent"];
+
+/**
+ * שומר נוכחות של סטודנט בשיעור.
+ * סימון "לא הגיע/ה" שולח לסטודנט מייל — פעם אחת בלבד לכל שיעור,
+ * ורק אם ההגדרה פעילה בכיתה, יש לסטודנט מייל, ושליחת מיילים הוגדרה.
+ */
+export async function setAttendance(_: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const classId = required(fd, "class_id", "כיתה");
+    const studentId = required(fd, "student_id", "סטודנט");
+    const lessonId = required(fd, "lesson_id", "שיעור");
+    const status = text(fd, "status") as AttendanceStatus;
+    if (!ATTENDANCE.includes(status)) throw new UserError("מצב נוכחות לא חוקי");
+
+    const { supabase, user } = await requireUser();
+    const { data: row, error } = await supabase
+      .from("attendance")
+      .upsert({ student_id: studentId, lesson_id: lessonId, status })
+      .select("notified_at")
+      .single();
+    check(error);
+    refresh(classId);
+
+    if (status !== "absent" || row?.notified_at) return;
+
+    const [{ data: student }, { data: lesson }, { data: cls }] = await Promise.all([
+      supabase.from("students").select("full_name, email").eq("id", studentId).single(),
+      supabase.from("lessons").select("title, lesson_date").eq("id", lessonId).single(),
+      supabase.from("classes").select("name, notify_absence").eq("id", classId).single(),
+    ]);
+    if (!cls?.notify_absence || !student?.email || isDemoAddress(student.email) || !isMailConfigured()) return;
+
+    try {
+      await sendAbsenceEmail({
+        to: student.email,
+        replyTo: user.email,
+        studentName: student.full_name,
+        className: cls.name,
+        lessonTitle: lesson?.title ?? "השיעור",
+        lessonDate: lesson?.lesson_date ?? null,
+      });
+    } catch (e) {
+      throw new UserError(`הנוכחות נשמרה, אבל שליחת המייל נכשלה: ${(e as Error).message}`);
+    }
+    const { error: e2 } = await supabase
+      .from("attendance")
+      .update({ notified_at: new Date().toISOString() })
+      .eq("student_id", studentId)
+      .eq("lesson_id", lessonId);
+    check(e2);
+    refresh(classId);
+  });
+}
+
+/** מסמן "נוכח/ת" לכל מי שעוד לא סומן בשיעור (לא משנה סימונים קיימים) */
+export async function markRestPresent(_: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const classId = required(fd, "class_id", "כיתה");
+    const lessonId = required(fd, "lesson_id", "שיעור");
+    const { supabase } = await requireUser();
+    const [{ data: students, error: e1 }, { data: marked, error: e2 }] = await Promise.all([
+      supabase.from("students").select("id").eq("class_id", classId),
+      supabase.from("attendance").select("student_id").eq("lesson_id", lessonId),
+    ]);
+    check(e1);
+    check(e2);
+    const done = new Set((marked ?? []).map((m) => m.student_id));
+    const rows = (students ?? [])
+      .filter((s) => !done.has(s.id))
+      .map((s) => ({ student_id: s.id, lesson_id: lessonId, status: "present" }));
+    if (rows.length === 0) return;
+    const { error } = await supabase.from("attendance").insert(rows);
     check(error);
     refresh(classId);
   });

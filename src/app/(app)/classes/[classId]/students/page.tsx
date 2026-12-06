@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/supabase/server";
-import { getStudentProgress } from "@/lib/data";
+import { getAttendance, getStudentProgress } from "@/lib/data";
+import { summarize } from "@/lib/attendance";
 import { createStudent, deleteStudent } from "@/app/actions/data";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Card, EmptyState } from "@/components/ui";
@@ -12,9 +13,10 @@ export const metadata = { title: "סטודנטים" };
 export default async function StudentsPage({ params }: PageProps<"/classes/[classId]/students">) {
   const { classId } = await params;
   const { supabase } = await requireUser();
-  const [{ data: students, error }, progress] = await Promise.all([
+  const [{ data: students, error }, progress, attendance] = await Promise.all([
     supabase.from("students").select("id, full_name, email, phone").eq("class_id", classId).order("full_name"),
     getStudentProgress(classId),
+    getAttendance(classId),
   ]);
   if (error) throw error;
   const byId = new Map(progress.map((p) => [p.student_id, p]));
@@ -34,6 +36,7 @@ export default async function StudentsPage({ params }: PageProps<"/classes/[clas
                   <th className="py-2 text-start font-medium">טלפון</th>
                   <th className="w-40 py-2 text-start font-medium">התקדמות</th>
                   <th className="py-2 text-start font-medium">מצב</th>
+                  {attendance && <th className="py-2 text-start font-medium">נוכחות</th>}
                   <th className="py-2" />
                 </tr>
               </thead>
@@ -57,6 +60,14 @@ export default async function StudentsPage({ params }: PageProps<"/classes/[clas
                         {p && <ProgressBar actual={p.actual} expected={p.expected} label={s.full_name} />}
                       </td>
                       <td className="py-2.5">{p && <PaceBadge pace={p.pace} />}</td>
+                      {attendance && (
+                        <td className="py-2.5 tabular-nums">
+                          {(() => {
+                            const a = summarize(attendance.filter((r) => r.student_id === s.id));
+                            return a.rate === null ? "—" : `${a.rate}%`;
+                          })()}
+                        </td>
+                      )}
                       <td className="py-2.5">
                         <div className="flex justify-end gap-2">
                           <Link

@@ -20,7 +20,7 @@ export async function login(_: AuthState, fd: FormData): Promise<AuthState> {
     if (error.message.includes("Email not confirmed"))
       return { error: "כתובת המייל עדיין לא אומתה. בדקי את תיבת הדואר." };
     if (error.code === "invalid_credentials")
-      return { error: "מייל או סיסמה שגויים. אם עוד לא נרשמת — עברי ללשונית \"הרשמה\"." };
+      return { error: 'מייל או סיסמה שגויים. אם עוד לא נרשמת — עברי ללשונית "הרשמה".' };
     return { error: `ההתחברות נכשלה: ${error.message}` };
   }
   redirect("/");

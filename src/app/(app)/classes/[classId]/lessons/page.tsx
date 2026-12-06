@@ -1,4 +1,6 @@
-import { getLessons, getTasks } from "@/lib/data";
+import Link from "next/link";
+import { getAttendance, getLessons, getTasks } from "@/lib/data";
+import { summarize } from "@/lib/attendance";
 import { createLesson, deleteLesson, updateLesson } from "@/app/actions/data";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Card, EmptyState, Field, inputClass } from "@/components/ui";
@@ -24,7 +26,11 @@ function LessonFields({ l }: { l?: { title: string; lesson_date: string | null; 
 
 export default async function LessonsPage({ params }: PageProps<"/classes/[classId]/lessons">) {
   const { classId } = await params;
-  const [lessons, tasks] = await Promise.all([getLessons(classId), getTasks(classId)]);
+  const [lessons, tasks, attendance] = await Promise.all([
+    getLessons(classId),
+    getTasks(classId),
+    getAttendance(classId),
+  ]);
   const today = todayIL();
 
   return (
@@ -59,6 +65,17 @@ export default async function LessonsPage({ params }: PageProps<"/classes/[class
                           </div>
                         </div>
                       </div>
+                      <Link
+                        href={`/classes/${classId}/lessons/${l.id}`}
+                        className="rounded-lg border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50"
+                      >
+                        נוכחות
+                        {attendance &&
+                          (() => {
+                            const sum = summarize(attendance.filter((a) => a.lesson_id === l.id));
+                            return sum.marked > 0 ? ` · ${sum.present + sum.late}/${sum.marked}` : "";
+                          })()}
+                      </Link>
                       <span className="text-xs text-blue-700 group-open:hidden">עריכה</span>
                       <span className="hidden text-xs text-slate-500 group-open:inline">סגירה</span>
                     </summary>

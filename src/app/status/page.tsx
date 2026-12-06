@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/supabase/env";
+import { isMailConfigured } from "@/lib/mailer";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "בדיקת מערכת" };
@@ -21,6 +22,13 @@ async function runChecks(): Promise<Check[]> {
     detail: SUPABASE_KEY
       ? `מתחיל ב-${SUPABASE_KEY.slice(0, 15)}…`
       : "חסר NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (או ANON_KEY) ב-Vercel",
+  });
+  checks.push({
+    label: "שליחת מיילים מוגדרת",
+    ok: isMailConfigured(),
+    detail: isMailConfigured()
+      ? `נשלח מ-${process.env.SMTP_USER}`
+      : "חסרים SMTP_USER ו-SMTP_PASS ב-Vercel (בלי זה הנוכחות נשמרת, אבל מיילים לא נשלחים)",
   });
   if (!SUPABASE_URL || !SUPABASE_KEY) return checks;
 
@@ -44,9 +52,7 @@ async function runChecks(): Promise<Check[]> {
       checks.push({
         label: "אימות מייל כבוי (Confirm email)",
         ok: settings.mailer_autoconfirm === true,
-        detail: settings.mailer_autoconfirm
-          ? "כבוי — הרשמה מחברת מיד"
-          : "פעיל — ההרשמה דורשת לחיצה על קישור במייל",
+        detail: settings.mailer_autoconfirm ? "כבוי — הרשמה מחברת מיד" : "פעיל — ההרשמה דורשת לחיצה על קישור במייל",
       });
       checks.push({
         label: "הרשמה עם מייל מאופשרת",
@@ -76,6 +82,7 @@ async function runChecks(): Promise<Check[]> {
       ],
       ["טבלת מצב משימות", supabase.from("task_progress").select("task_id, status").limit(1)],
       ["תצוגת התקדמות (student_progress)", supabase.from("student_progress").select("*").limit(1)],
+      ["טבלת נוכחות (0002_attendance.sql)", supabase.from("attendance").select("status, notified_at").limit(1)],
     ];
     for (const [label, q] of queries) {
       const { error } = await q;

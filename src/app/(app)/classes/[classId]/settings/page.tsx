@@ -25,6 +25,16 @@ export default async function SettingsPage({ params }: PageProps<"/classes/[clas
           <Field label="תיאור" className="sm:col-span-2 lg:col-span-3">
             <input name="description" defaultValue={cls.description ?? ""} className={inputClass} />
           </Field>
+          <label className="flex items-center gap-2 text-sm sm:col-span-2 lg:col-span-3">
+            <input type="hidden" name="notify_absence_field" value="1" />
+            <input
+              type="checkbox"
+              name="notify_absence"
+              defaultChecked={cls.notify_absence !== false}
+              className="h-4 w-4 accent-blue-700"
+            />
+            שליחת מייל אוטומטית לסטודנט שסומן &quot;לא הגיע/ה&quot; לשיעור
+          </label>
           <SubmitButton>שמירה</SubmitButton>
         </ActionForm>
       </Card>

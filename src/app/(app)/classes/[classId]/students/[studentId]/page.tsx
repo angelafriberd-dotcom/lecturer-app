@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { requireUser } from "@/lib/supabase/server";
-import { getStudentProgress, getTasks } from "@/lib/data";
+import { getAttendance, getLessons, getStudentProgress, getTasks } from "@/lib/data";
+import { AttendanceChart } from "@/components/attendance";
 import { deleteStudent, updateStudent } from "@/app/actions/data";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Card, EmptyState } from "@/components/ui";
@@ -14,7 +15,7 @@ import { StudentFields } from "../student-fields";
 export default async function StudentPage({ params }: PageProps<"/classes/[classId]/students/[studentId]">) {
   const { classId, studentId } = await params;
   const { supabase } = await requireUser();
-  const [{ data: student }, { data: statuses }, progress, tasks] = await Promise.all([
+  const [{ data: student }, { data: statuses }, progress, tasks, lessons, attendance] = await Promise.all([
     supabase
       .from("students")
       .select("id, full_name, email, phone, notes")
@@ -24,6 +25,8 @@ export default async function StudentPage({ params }: PageProps<"/classes/[class
     supabase.from("task_progress").select("task_id, status").eq("student_id", studentId),
     getStudentProgress(classId),
     getTasks(classId),
+    getLessons(classId),
+    getAttendance(classId),
   ]);
   if (!student) notFound();
   const p = progress.find((x) => x.student_id === studentId)!;
@@ -46,6 +49,15 @@ export default async function StudentPage({ params }: PageProps<"/classes/[class
           <ProgressLegend />
         </div>
       </Card>
+
+      {attendance && (
+        <Card title="נוכחות בשיעורים">
+          <AttendanceChart
+            lessons={lessons.filter((l) => l.lesson_date && l.lesson_date <= today)}
+            records={attendance.filter((a) => a.student_id === studentId)}
+          />
+        </Card>
+      )}
 
       <Card title="משימות">
         {tasks.length === 0 ? (
