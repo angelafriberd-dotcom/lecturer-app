@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/supabase/server";
 import type { ActionState } from "@/components/forms";
 import type { TaskStatus } from "@/lib/progress";
 import type { AttendanceStatus } from "@/lib/attendance";
-import { isDemoAddress, isMailConfigured, sendAbsenceEmail } from "@/lib/mailer";
+import { ABSENCE_SUBJECT, DEFAULT_ABSENCE_MESSAGE, isDemoAddress, isMailConfigured, sendMessage } from "@/lib/mailer";
 
 // ---------- עזרים ----------
 
@@ -36,7 +36,11 @@ async function run(fn: () => Promise<void>): Promise<ActionState> {
   }
 }
 
-function check(error: { message: string } | null) {
+function check(error: { message: string; code?: string } | null) {
+  if (error?.code === "PGRST204")
+    throw new UserError(
+      `חסרה עמודה במסד הנתונים — יש להריץ את קובץ ה-SQL האחרון מ-supabase/migrations (${error.message})`,
+    );
   if (error) throw new UserError(`השמירה נכשלה: ${error.message}`);
 }
 
@@ -56,8 +60,8 @@ function classFields(fd: FormData) {
     description: text(fd, "description"),
     start_date,
     end_date,
-    // תיבת הסימון קיימת רק בטופס ההגדרות; בטופס יצירה נשארת ברירת המחדל (פעיל)
-    ...(fd.has("notify_absence_field") ? { notify_absence: fd.get("notify_absence") === "on" } : {}),
+    // שדה הנוסח קיים רק בטופס ההגדרות
+    ...(fd.has("absence_message") ? { absence_message: text(fd, "absence_message") } : {}),
   };
 }
 
@@ -305,56 +309,97 @@ export async function markTaskDoneForAll(_: ActionState, fd: FormData): Promise<
 
 const ATTENDANCE: AttendanceStatus[] = ["present", "late", "absent"];
 
-/**
- * שומר נוכחות של סטודנט בשיעור.
- * סימון "לא הגיע/ה" שולח לסטודנט מייל — פעם אחת בלבד לכל שיעור,
- * ורק אם ההגדרה פעילה בכיתה, יש לסטודנט מייל, ושליחת מיילים הוגדרה.
- */
+/** שומר נוכחות של סטודנט בשיעור (לא שולח מייל — לזה יש כפתור נפרד) */
 export async function setAttendance(_: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
     const classId = required(fd, "class_id", "כיתה");
-    const studentId = required(fd, "student_id", "סטודנט");
-    const lessonId = required(fd, "lesson_id", "שיעור");
     const status = text(fd, "status") as AttendanceStatus;
     if (!ATTENDANCE.includes(status)) throw new UserError("מצב נוכחות לא חוקי");
-
-    const { supabase, user } = await requireUser();
-    const { data: row, error } = await supabase
-      .from("attendance")
-      .upsert({ student_id: studentId, lesson_id: lessonId, status })
-      .select("notified_at")
-      .single();
+    const { supabase } = await requireUser();
+    const { error } = await supabase.from("attendance").upsert({
+      student_id: required(fd, "student_id", "סטודנט"),
+      lesson_id: required(fd, "lesson_id", "שיעור"),
+      status,
+    });
     check(error);
     refresh(classId);
+  });
+}
 
-    if (status !== "absent" || row?.notified_at) return;
+type Supa = Awaited<ReturnType<typeof requireUser>>["supabase"];
 
-    const [{ data: student }, { data: lesson }, { data: cls }] = await Promise.all([
-      supabase.from("students").select("full_name, email").eq("id", studentId).single(),
-      supabase.from("lessons").select("title, lesson_date").eq("id", lessonId).single(),
-      supabase.from("classes").select("name, notify_absence").eq("id", classId).single(),
-    ]);
-    if (!cls?.notify_absence || !student?.email || isDemoAddress(student.email) || !isMailConfigured()) return;
+/** שולח לסטודנט אחד את הודעת החיסור ומסמן מתי נשלחה */
+async function mailOneAbsent(
+  supabase: Supa,
+  replyTo: string | undefined,
+  studentId: string,
+  lessonId: string,
+  message: string,
+) {
+  const { data: student } = await supabase.from("students").select("full_name, email").eq("id", studentId).single();
+  if (!student?.email) throw new UserError(`ל${student?.full_name ?? "סטודנט"} אין כתובת מייל`);
+  if (isDemoAddress(student.email)) throw new UserError("זו כתובת דמו — לא נשלח מייל");
+  try {
+    await sendMessage({ to: student.email, replyTo, subject: ABSENCE_SUBJECT, text: message });
+  } catch (e) {
+    throw new UserError(`שליחת המייל נכשלה: ${(e as Error).message}`);
+  }
+  const { error } = await supabase
+    .from("attendance")
+    .update({ notified_at: new Date().toISOString() })
+    .eq("student_id", studentId)
+    .eq("lesson_id", lessonId);
+  check(error);
+}
 
-    try {
-      await sendAbsenceEmail({
-        to: student.email,
-        replyTo: user.email,
-        studentName: student.full_name,
-        className: cls.name,
-        lessonTitle: lesson?.title ?? "השיעור",
-        lessonDate: lesson?.lesson_date ?? null,
-      });
-    } catch (e) {
-      throw new UserError(`הנוכחות נשמרה, אבל שליחת המייל נכשלה: ${(e as Error).message}`);
-    }
-    const { error: e2 } = await supabase
-      .from("attendance")
-      .update({ notified_at: new Date().toISOString() })
-      .eq("student_id", studentId)
-      .eq("lesson_id", lessonId);
-    check(e2);
+async function absenceMessage(supabase: Supa, classId: string) {
+  const { data: cls } = await supabase.from("classes").select("*").eq("id", classId).single();
+  return ((cls as { absence_message?: string | null } | null)?.absence_message || DEFAULT_ABSENCE_MESSAGE).trim();
+}
+
+/** כפתור "שליחת מייל" ליד סטודנט שסומן כחסר */
+export async function sendAbsenceMail(_: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const classId = required(fd, "class_id", "כיתה");
+    if (!isMailConfigured()) throw new UserError("שליחת מיילים עוד לא הוגדרה (SMTP_USER ו-SMTP_PASS ב-Vercel)");
+    const { supabase, user } = await requireUser();
+    const message = await absenceMessage(supabase, classId);
+    await mailOneAbsent(
+      supabase,
+      user.email,
+      required(fd, "student_id", "סטודנט"),
+      required(fd, "lesson_id", "שיעור"),
+      message,
+    );
     refresh(classId);
+  });
+}
+
+/** שליחת מייל לכל מי שסומן "לא הגיע/ה" בשיעור ועוד לא קיבל מייל */
+export async function sendAbsenceMailToAll(_: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const classId = required(fd, "class_id", "כיתה");
+    const lessonId = required(fd, "lesson_id", "שיעור");
+    if (!isMailConfigured()) throw new UserError("שליחת מיילים עוד לא הוגדרה (SMTP_USER ו-SMTP_PASS ב-Vercel)");
+    const { supabase, user } = await requireUser();
+    const { data: rows, error } = await supabase
+      .from("attendance")
+      .select("student_id")
+      .eq("lesson_id", lessonId)
+      .eq("status", "absent")
+      .is("notified_at", null);
+    check(error);
+    const message = await absenceMessage(supabase, classId);
+    const failed: string[] = [];
+    for (const r of rows ?? []) {
+      try {
+        await mailOneAbsent(supabase, user.email, r.student_id, lessonId, message);
+      } catch (e) {
+        failed.push((e as Error).message);
+      }
+    }
+    refresh(classId);
+    if (failed.length) throw new UserError(`חלק מהמיילים לא נשלחו: ${failed.join(" · ")}`);
   });
 }
 

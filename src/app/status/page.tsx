@@ -94,6 +94,7 @@ async function runChecks(): Promise<Check[]> {
       ["טבלת מצב משימות", supabase.from("task_progress").select("task_id, status").limit(1)],
       ["תצוגת התקדמות (student_progress)", supabase.from("student_progress").select("*").limit(1)],
       ["טבלת נוכחות (0002_attendance.sql)", supabase.from("attendance").select("status, notified_at").limit(1)],
+      ["נוסח מייל חיסור (0003_absence_message.sql)", supabase.from("classes").select("absence_message").limit(1)],
     ];
     for (const [label, q] of queries) {
       const { error } = await q;

@@ -2,6 +2,7 @@ import { getClass } from "@/lib/data";
 import { deleteClass, updateClass } from "@/app/actions/data";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Card, Field, inputClass } from "@/components/ui";
+import { DEFAULT_ABSENCE_MESSAGE } from "@/lib/mailer";
 
 export const metadata = { title: "הגדרות כיתה" };
 
@@ -25,16 +26,17 @@ export default async function SettingsPage({ params }: PageProps<"/classes/[clas
           <Field label="תיאור" className="sm:col-span-2 lg:col-span-3">
             <input name="description" defaultValue={cls.description ?? ""} className={inputClass} />
           </Field>
-          <label className="flex items-center gap-2 text-sm sm:col-span-2 lg:col-span-3">
-            <input type="hidden" name="notify_absence_field" value="1" />
-            <input
-              type="checkbox"
-              name="notify_absence"
-              defaultChecked={cls.notify_absence !== false}
-              className="h-4 w-4 accent-blue-700"
+          <Field
+            label="נוסח מייל החיסור (נשלח בלחיצה על ✉ ליד סטודנט שלא הגיע)"
+            className="sm:col-span-2 lg:col-span-3"
+          >
+            <textarea
+              name="absence_message"
+              rows={3}
+              defaultValue={cls.absence_message ?? DEFAULT_ABSENCE_MESSAGE}
+              className={inputClass}
             />
-            שליחת מייל אוטומטית לסטודנט שסומן &quot;לא הגיע/ה&quot; לשיעור
-          </label>
+          </Field>
           <SubmitButton>שמירה</SubmitButton>
         </ActionForm>
       </Card>
