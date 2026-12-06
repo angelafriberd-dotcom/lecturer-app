@@ -23,18 +23,25 @@ export function ActionForm({
   children,
   className,
   confirmMessage,
+  successMessage,
 }: {
   action: FormAction;
   children: ReactNode;
   className?: string;
   confirmMessage?: string;
+  /** הודעה שמוצגת אחרי שמירה מוצלחת (רשות) */
+  successMessage?: string;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
-  const [state, dispatch, pending] = useActionState<ActionState, FormData>(async (prev, fd) => {
-    const result = await action(prev, fd);
-    if (!result?.error) formRef.current?.reset();
-    return result;
-  }, null);
+  const [state, dispatch, pending] = useActionState<(ActionState & { ok?: boolean }) | null, FormData>(
+    async (_prev, fd) => {
+      const result = await action(null, fd);
+      if (result?.error) return result;
+      formRef.current?.reset();
+      return { ok: true };
+    },
+    null,
+  );
 
   return (
     <form
@@ -52,6 +59,11 @@ export function ActionForm({
       {state?.error && (
         <p role="alert" className="basis-full text-sm text-red-700">
           {state.error}
+        </p>
+      )}
+      {state?.ok && successMessage && !pending && (
+        <p role="status" className="basis-full text-sm text-green-700">
+          {successMessage}
         </p>
       )}
     </form>

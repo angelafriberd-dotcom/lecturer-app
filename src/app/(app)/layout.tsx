@@ -12,9 +12,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             מעקב התקדמות כיתתי
           </Link>
           <div className="flex items-center gap-3 text-sm">
-            <span className="hidden text-slate-600 sm:inline" dir="ltr">
-              {user.email}
-            </span>
+            <Link href="/account" className="rounded-lg px-2 py-1 text-slate-600 hover:bg-slate-100" title="החשבון שלי">
+              <span className="hidden sm:inline" dir="ltr">
+                {user.email}
+              </span>
+              <span className="sm:hidden">החשבון שלי</span>
+            </Link>
             <form action={logout}>
               <button className="rounded-lg px-2 py-1 text-slate-700 hover:bg-slate-100">יציאה</button>
             </form>

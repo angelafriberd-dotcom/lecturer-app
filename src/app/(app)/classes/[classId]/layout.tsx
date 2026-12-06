@@ -14,11 +14,21 @@ export default async function ClassLayout({ children, params }: LayoutProps<"/cl
         </Link>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h1 className="text-2xl font-semibold">{cls.name}</h1>
-          {(cls.start_date || cls.end_date) && (
-            <span className="text-sm text-slate-600 tabular-nums">
-              {formatDate(cls.start_date)} – {formatDate(cls.end_date)}
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            {(cls.start_date || cls.end_date) && (
+              <span className="text-sm text-slate-600 tabular-nums">
+                {formatDate(cls.start_date)} – {formatDate(cls.end_date)}
+              </span>
+            )}
+            {/* קישור רגיל (לא Link) כדי שהדפדפן יוריד את הקובץ */}
+            <a
+              href={`/classes/${classId}/export`}
+              download
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50"
+            >
+              ⬇ הורדה ל-Excel
+            </a>
+          </div>
         </div>
         <ClassNav classId={classId} />
       </div>

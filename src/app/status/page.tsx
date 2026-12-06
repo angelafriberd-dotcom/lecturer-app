@@ -97,6 +97,7 @@ async function runChecks(): Promise<Check[]> {
       ["נוסח מייל חיסור (0003_absence_message.sql)", supabase.from("classes").select("absence_message").limit(1)],
       ["סדר קריטריונים וחלקי (0004_criteria.sql)", supabase.from("tasks").select("position").limit(1)],
       ["חישוב חלקי (0004_criteria.sql)", supabase.from("student_progress").select("partial_tasks").limit(1)],
+      ["שיתוף כיתות (0005_class_sharing.sql)", supabase.from("class_members").select("user_id, email").limit(1)],
     ];
     for (const [label, q] of queries) {
       const { error } = await q;

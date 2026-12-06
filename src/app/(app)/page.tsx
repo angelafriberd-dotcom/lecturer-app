@@ -8,10 +8,10 @@ import { formatDate } from "@/lib/format";
 export const metadata = { title: "הכיתות שלי" };
 
 export default async function HomePage() {
-  const { supabase } = await requireUser();
+  const { supabase, user } = await requireUser();
   const { data: classes, error } = await supabase
     .from("classes")
-    .select("id, name, description, start_date, end_date, students(count)")
+    .select("id, owner_id, name, description, start_date, end_date, students(count)")
     .order("created_at", { ascending: false });
   if (error) throw error;
 
@@ -36,7 +36,12 @@ export default async function HomePage() {
                 href={`/classes/${c.id}`}
                 className="block h-full rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-blue-300 hover:shadow"
               >
-                <div className="font-semibold text-slate-900">{c.name}</div>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="font-semibold text-slate-900">{c.name}</span>
+                  {c.owner_id !== user.id && (
+                    <span className="shrink-0 rounded-full bg-violet-50 px-2 py-0.5 text-xs text-violet-700">משותפת איתך</span>
+                  )}
+                </div>
                 {c.description && <p className="mt-1 line-clamp-2 text-sm text-slate-600">{c.description}</p>}
                 <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
                   <span>{(c.students as unknown as { count: number }[])[0]?.count ?? 0} סטודנטים</span>

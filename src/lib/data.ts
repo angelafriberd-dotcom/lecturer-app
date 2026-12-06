@@ -90,3 +90,18 @@ export const getAttendance = cache(async (classId: string) => {
     notified_at: notified_at as string | null,
   })) satisfies AttendanceRecord[];
 });
+
+/** מרצות משותפות לכיתה. null = טבלת השיתוף עוד לא קיימת (לא הורץ 0005) */
+export const getClassMembers = cache(async (classId: string) => {
+  const { supabase } = await requireUser();
+  const { data, error } = await supabase
+    .from("class_members")
+    .select("user_id, email, added_at")
+    .eq("class_id", classId)
+    .order("added_at");
+  if (error) {
+    if (error.code === "PGRST205" || error.code === "42P01") return null;
+    throw error;
+  }
+  return data;
+});

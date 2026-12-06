@@ -469,3 +469,34 @@ export async function markRestPresent(_: ActionState, fd: FormData): Promise<Act
     refresh(classId);
   });
 }
+
+// ---------- שיתוף כיתה ----------
+
+export async function shareClass(_: ActionState, fd: FormData): Promise<ActionState> {
+  const classId = required(fd, "class_id", "כיתה");
+  return run(async () => {
+    const email = required(fd, "email", "מייל של המרצה");
+    const { supabase } = await requireUser();
+    const { error } = await supabase.rpc("share_class", { p_class: classId, p_email: email });
+    if (error?.code === "PGRST202")
+      throw new UserError("יש להריץ קודם את הקובץ 0005_class_sharing.sql ב-Supabase");
+    if (error?.code === "P0001") throw new UserError(error.message);
+    check(error);
+    refresh(classId);
+  });
+}
+
+export async function removeClassMember(_: ActionState, fd: FormData): Promise<ActionState> {
+  const classId = required(fd, "class_id", "כיתה");
+  const userId = required(fd, "user_id", "מרצה");
+  const leaving = fd.get("leave") === "1";
+  const res = await run(async () => {
+    const { supabase } = await requireUser();
+    const { error } = await supabase.from("class_members").delete().eq("class_id", classId).eq("user_id", userId);
+    check(error);
+    refresh(classId);
+  });
+  if (res || !leaving) return res;
+  revalidatePath("/");
+  redirect("/");
+}
